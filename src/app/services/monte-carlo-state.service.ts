@@ -334,6 +334,20 @@ export class MonteCarloStateService {
   });
 
   /* ─── Path chart data ──────────────────────────────────────────── */
+
+  /** X-pixel of the scheduled SS-cut year on the path chart. Null when the
+   *  cut is disabled, there's no SS income, or the cut falls outside the
+   *  simulated horizon (a cut already active at year 0 marks nothing —
+   *  the whole chart is post-cut). Spec 2026-08-29. */
+  readonly ssCutMarkerX = computed(() => {
+    const f = this.fin();
+    if (!f?.ssCutEnabled || this.ssMonthly() <= 0) return null;
+    const simYear = f.ssCutYear - new Date().getFullYear();
+    const yrs = this.years();
+    if (simYear <= 0 || simYear >= yrs) return null;
+    return (simYear / yrs) * this.pathW;
+  });
+
   readonly pathYMax = computed(() => {
     const r = this.results();
     if (!r) return 1;

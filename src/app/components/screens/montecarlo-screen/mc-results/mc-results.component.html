@@ -120,6 +120,15 @@
       <line [attr.x1]="0" [attr.x2]="state.pathW"
             [attr.y1]="state.pathZeroY()" [attr.y2]="state.pathZeroY()"
             stroke="var(--dark-text-muted)" stroke-dasharray="3,3" stroke-width="1" />
+      <!-- Scheduled SS-cut marker (spec 2026-08-29) — drawn under the paths -->
+      @if (state.ssCutMarkerX() !== null) {
+        <line [attr.x1]="state.ssCutMarkerX()" [attr.x2]="state.ssCutMarkerX()"
+              [attr.y1]="0" [attr.y2]="state.pathH"
+              class="ss-cut-line" />
+        <text [attr.x]="state.ssCutMarkerX()! + 4" [attr.y]="24" class="axis-text ss-cut-text">
+          SS cut {{ state.fin()?.ssCutYear }}
+        </text>
+      }
       <!-- Path lines -->
       @for (pd of state.pathData(); track $index) {
         <polyline [attr.points]="pd.points" [attr.stroke]="pd.color"

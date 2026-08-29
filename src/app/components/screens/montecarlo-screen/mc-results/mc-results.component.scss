@@ -109,3 +109,7 @@
   padding-right: 8px; min-width: 60px;
 }
 .pct-val { font-size: 12px; font-weight: 600; color: #fff; }
+
+/* Scheduled SS-cut marker (spec 2026-08-29) */
+.ss-cut-line { stroke: var(--dark-amber, #c77700); stroke-dasharray: 4, 3; stroke-width: 1; opacity: 0.85; }
+.ss-cut-text { fill: var(--dark-amber, #c77700); }

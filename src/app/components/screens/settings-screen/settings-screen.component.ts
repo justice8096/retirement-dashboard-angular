@@ -29,8 +29,8 @@ export class SettingsScreenComponent implements OnInit {
     portfolioBalance: 0,
     fxDriftEnabled: false,
     fxDriftAnnualRate: 1,
-    ssCutEnabled: false,
-    ssCutYear: 2034,
+    ssCutEnabled: true,
+    ssCutYear: 2032,  // CRFB post-SSFA trust-fund depletion estimate; matches API default
     ssCola: 2.8,  // 2026 SSA COLA (announced 2025-10-24); was 2.5% for 2025
     equityPct: 60,
     bondPct: 30,

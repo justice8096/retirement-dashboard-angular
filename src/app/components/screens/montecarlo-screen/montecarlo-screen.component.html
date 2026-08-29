@@ -58,7 +58,7 @@
             </div>
             @if (state.fin()?.ssCutEnabled) {
               <div class="ss-note">
-                ⚠ SS cut enabled in settings — benefit reduces after {{ state.fin()?.ssCutYear }}.
+                ⚠ Modeled in these results: Social Security drops 23% from {{ state.fin()?.ssCutYear }}.
                 <app-source-tooltip [sources]="state.ssCutSources" label="SS trust fund projection" />
               </div>
             }

@@ -9,6 +9,7 @@ import { runMonteCarlo } from '@retirement/shared/engine/monte-carlo.js';
 import type { MonteCarloParams } from '@retirement/shared/engine/monte-carlo.js';
 import { aggregateRentalIncome } from '@retirement/shared/engine/rental-income.js';
 import { monthlyMedicareFor } from '@app/lib/irmaa';
+import { ssCutParams } from '@app/lib/ss-cut-params';
 import { buildPetCostByYear, buildDependentCostByYear } from '@retirement/shared/engine/household-costs.js';
 import { buildWorkerRequest } from '@app/lib/monte-carlo-worker-protocol';
 import type { MonteCarloWorkerResponse } from '@app/lib/monte-carlo-worker-protocol';
@@ -194,6 +195,10 @@ export class MonteCarloRunnerService implements OnDestroy {
     return {
       portfolio: s.portfolio(),
       monthlyIncome: s.ssMonthly() + s.monthlyIncome(),
+      // Scheduled SS reduction (spec 2026-08-29) — maps the stored
+      // ssCutEnabled/ssCutYear settings onto the kernel's cut params. The
+      // MC screen's warning note previously implied this; now it's real.
+      ...ssCutParams(f.ssCutEnabled, f.ssCutYear, s.ssMonthly(), new Date().getFullYear()),
       baseCost: s.baseCost(),
       isForeign: s.isForeign(),
       fxDrift: s.fxDrift() / 100,
