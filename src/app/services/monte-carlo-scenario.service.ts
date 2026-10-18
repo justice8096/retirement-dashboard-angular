@@ -62,6 +62,10 @@ export interface MonteCarloScenarioParams {
   rmdWithdrawalOrder: string;
   rmdEffectiveTaxRate: number;
   rothConversions: unknown;
+  rothConversionMode: string;
+  rothBracketCeilingPct: number;
+  rothConversionEndYear: number | null;
+  rothCompareEnabled: boolean;
   irmaaEnabled: boolean;
   irmaaPartD: boolean;
   irmaaPriorMagi2: number;

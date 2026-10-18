@@ -5,8 +5,8 @@ import { HealthcareService } from '@services/healthcare.service';
 import { MonteCarloStateService } from '@services/monte-carlo-state.service';
 import { RentalIncomeService } from '@services/rental-income.service';
 import { LocationFull } from '@models/api.model';
-import { runMonteCarlo } from '@retirement/shared/engine/monte-carlo.js';
-import type { MonteCarloParams } from '@retirement/shared/engine/monte-carlo.js';
+import { runMonteCarlo, mulberry32 } from '@retirement/shared/engine/monte-carlo.js';
+import type { MonteCarloParams, MonteCarloResult } from '@retirement/shared/engine/monte-carlo.js';
 import { aggregateRentalIncome } from '@retirement/shared/engine/rental-income.js';
 import { monthlyMedicareFor } from '@app/lib/irmaa';
 import { buildPetCostByYear, buildDependentCostByYear } from '@retirement/shared/engine/household-costs.js';
@@ -46,9 +46,10 @@ export class MonteCarloRunnerService implements OnDestroy {
    *  Run-button label / disable state. */
   readonly running = signal(false);
 
-  /** The in-flight worker, if any. Cleared once its run settles (message
-   *  or error) or is superseded by a newer run(). */
-  private worker: Worker | null = null;
+  /** The in-flight workers, if any (one per leg; two for a Roth
+   *  with/without comparison). Cleared once the run settles (message or
+   *  error) or is superseded by a newer run(). */
+  private workers: Worker[] = [];
 
   /** Monotonic id for the current run. Bumped on every run() call.
    *  A worker/sync result is only applied if its captured token still
@@ -90,15 +91,46 @@ export class MonteCarloRunnerService implements OnDestroy {
         throw err;
       }
 
+      // Roth with/without comparison: a second leg with every conversion
+      // off. Both legs share one seed so they walk identical return and
+      // inflation paths and the difference is the conversions alone
+      // (common random numbers). A seed is drawn here because ordinary
+      // runs are unseeded.
+      const s = this.state;
+      const compare = s.rothCompareEnabled() && s.rothConversionsConfigured();
+      const seed = compare ? Math.floor(Math.random() * 2 ** 31) : undefined;
+      const legs: MonteCarloParams[] = compare
+        ? [params, this.withoutConversions(params)]
+        : [params];
+
       if (typeof Worker === 'undefined') {
         // SSR / test environments (jsdom has no Worker global) — run the
         // exact same kernel call synchronously on the main thread, same
         // as this service did before the worker port.
-        this.runSync(params, token);
+        this.runSync(legs, seed, token);
         return;
       }
-      this.runInWorker(params, token);
+      this.runInWorkers(legs, seed, token);
     }, 30);
+  }
+
+  /** Same inputs with every Roth conversion turned off. */
+  private withoutConversions(params: MonteCarloParams): MonteCarloParams {
+    return {
+      ...params,
+      rothConversionMode: 'schedule',
+      rothConversionByYear: undefined,
+      rothConversionBracketCeiling: undefined,
+      rothConversionEndYear: undefined,
+    };
+  }
+
+  /** Publish a finished run: leg 0 is the configured scenario, leg 1 (if
+   *  any) is its twin without conversions. */
+  private publish(results: MonteCarloResult[]): void {
+    this.state.results.set(results[0]);
+    this.state.resultsWithoutRoth.set(results.length > 1 ? results[1] : null);
+    this.state.simDirty.set(false);
   }
 
   /** Component-scoped service — terminate any in-flight worker when the
@@ -108,60 +140,68 @@ export class MonteCarloRunnerService implements OnDestroy {
   }
 
   private terminateActiveWorker(): void {
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
+    for (const w of this.workers) w.terminate();
+    this.workers = [];
   }
 
   /** Synchronous fallback — same kernel call the worker makes, on the
    *  main thread. Kept private so both paths are exercised by whichever
    *  environment (tests exercise this one; browsers exercise the worker). */
-  private runSync(params: MonteCarloParams, token: number): void {
+  private runSync(legs: MonteCarloParams[], seed: number | undefined, token: number): void {
     try {
-      const result = runMonteCarlo(params);
+      const results = legs.map((p) =>
+        runMonteCarlo(seed != null ? { ...p, seededRandom: mulberry32(seed) } : p));
       if (token !== this.runToken) return; // superseded while running
-      this.state.results.set(result);
-      this.state.simDirty.set(false);
+      this.publish(results);
     } finally {
       if (token === this.runToken) this.running.set(false);
     }
   }
 
-  private runInWorker(params: MonteCarloParams, token: number): void {
-    const worker = new Worker(new URL('../workers/monte-carlo.worker', import.meta.url), { type: 'module' });
-    this.worker = worker;
+  /** One worker per leg, all started at once; results are published
+   *  together when the last one lands so the screen never shows a
+   *  with-conversions result next to a stale without-conversions one. */
+  private runInWorkers(legs: MonteCarloParams[], seed: number | undefined, token: number): void {
+    const results: (MonteCarloResult | undefined)[] = new Array(legs.length);
+    let pending = legs.length;
+    let failed = false;
 
-    const settle = (): void => {
-      if (this.worker === worker) this.worker = null;
-      worker.terminate();
+    const workers = legs.map(() =>
+      new Worker(new URL('../workers/monte-carlo.worker', import.meta.url), { type: 'module' }));
+    this.workers = workers;
+
+    const settleAll = (): void => {
+      if (this.workers === workers) this.workers = [];
+      for (const w of workers) w.terminate();
     };
-
-    worker.onmessage = (e: MessageEvent<MonteCarloWorkerResponse>) => {
-      settle();
+    const finish = (): void => {
       if (token !== this.runToken) return; // stale — a newer run() superseded this one
-      if ('error' in e.data && e.data.error != null) {
-        // No dedicated error signal exists in this service today — the
-        // pre-worker code let a thrown error propagate as an uncaught
-        // exception (console-logged, `running` still reset via
-        // `finally`). Mirror that: log it, reset `running`, leave
-        // `state.results` untouched (matches "only set on success").
-        console.error('Monte Carlo worker error:', e.data.error);
-      } else if (e.data.result) {
-        this.state.results.set(e.data.result);
-        this.state.simDirty.set(false);
-      }
+      if (!failed) this.publish(results as MonteCarloResult[]);
       this.running.set(false);
     };
 
-    worker.onerror = (err: ErrorEvent) => {
-      settle();
-      if (token !== this.runToken) return;
-      console.error('Monte Carlo worker error:', err.message || err);
-      this.running.set(false);
-    };
-
-    worker.postMessage(buildWorkerRequest(params));
+    workers.forEach((worker, i) => {
+      worker.onmessage = (e: MessageEvent<MonteCarloWorkerResponse>) => {
+        if ('error' in e.data && e.data.error != null) {
+          // No dedicated error signal exists in this service today — the
+          // pre-worker code let a thrown error propagate as an uncaught
+          // exception (console-logged, `running` still reset via
+          // `finally`). Mirror that: log it, reset `running`, leave
+          // `state.results` untouched (matches "only set on success").
+          console.error('Monte Carlo worker error:', e.data.error);
+          failed = true;
+        } else if (e.data.result) {
+          results[i] = e.data.result;
+        }
+        if (--pending === 0) { settleAll(); finish(); }
+      };
+      worker.onerror = (err: ErrorEvent) => {
+        console.error('Monte Carlo worker error:', err.message || err);
+        failed = true;
+        if (--pending === 0) { settleAll(); finish(); }
+      };
+      worker.postMessage(buildWorkerRequest(legs[i], seed));
+    });
   }
 
   /** Assembles the kernel-ready params object from current state. Shared
@@ -273,7 +313,12 @@ export class MonteCarloRunnerService implements OnDestroy {
       rmdTaxMode: s.rmdEnabled() ? s.rmdTaxMode() : undefined,
       rmdWithdrawalOrder: s.rmdEnabled() ? s.rmdWithdrawalOrder() : undefined,
       rmdEffectiveTaxRate: s.rmdEffectiveTaxRate() / 100,
-      rothConversionByYear: s.rmdEnabled() ? s.rothConversionByYear() : undefined,
+      rothConversionByYear: s.rmdEnabled() && s.rothConversionMode() === 'schedule' ? s.rothConversionByYear() : undefined,
+      rothConversionMode: s.rmdEnabled() ? s.rothConversionMode() : undefined,
+      rothConversionBracketCeiling: s.rmdEnabled() && s.rothConversionMode() === 'fill-bracket'
+        ? s.rothBracketCeilingPct() / 100 : undefined,
+      rothConversionEndYear: s.rmdEnabled() && s.rothConversionMode() === 'fill-bracket' && s.rothConversionEndYear() != null
+        ? s.rothConversionEndYear()! : undefined,
       irmaaEnabled: s.rmdEnabled() && s.irmaaEnabled(),
       irmaaPartD: s.irmaaPartD(),
       irmaaPriorMagi: (s.irmaaPriorMagi2() > 0 || s.irmaaPriorMagi1() > 0)

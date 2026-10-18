@@ -423,7 +423,56 @@
       portfolio is treated as pre-tax.
     </p>
 
-    <h4 class="card-title">Conversion schedule (nominal $ per year)</h4>
+    <h4 class="card-title">Roth conversions</h4>
+    <div class="death-grid">
+      <label class="param">
+        <span class="param-label">How much to convert each year</span>
+        <select class="param-input"
+          [ngModel]="state.rothConversionMode()" (ngModelChange)="state.rothConversionMode.set($event)">
+          <option value="fill-bracket">Fill a tax bracket (recommended)</option>
+          <option value="schedule">Fixed dollar schedule</option>
+        </select>
+      </label>
+      @if (state.rothConversionMode() === 'fill-bracket') {
+        <label class="param">
+          <span class="param-label">Fill up to the top of the</span>
+          <select class="param-input"
+            [ngModel]="state.rothBracketCeilingPct()" (ngModelChange)="state.rothBracketCeilingPct.set(+$event)">
+            <option [ngValue]="10">10% bracket</option>
+            <option [ngValue]="12">12% bracket</option>
+            <option [ngValue]="22">22% bracket</option>
+            <option [ngValue]="24">24% bracket</option>
+            <option [ngValue]="32">32% bracket</option>
+            <option [ngValue]="35">35% bracket</option>
+          </select>
+          <span class="param-hint">
+            Each year converts only what fits under that line after your other income,
+            pre-tax draws and the taxable share of Social Security. Nothing is converted
+            in a year you are already above it.
+          </span>
+        </label>
+        <label class="param">
+          <span class="param-label">Stop converting after sim year</span>
+          <input appNumeric="age" class="param-input" min="0" [max]="state.years() - 1"
+            [placeholder]="state.rothDefaultEndYear() != null ? 'auto: ' + state.rothDefaultEndYear() : 'auto'"
+            [ngModel]="state.rothConversionEndYear()"
+            (ngModelChange)="state.rothConversionEndYear.set($event === '' || $event == null ? null : +$event)" />
+          <span class="param-hint">
+            Blank = the year before the first RMD@if (state.rothDefaultEndYear() != null) { (sim year {{ state.rothDefaultEndYear() }}, {{ calYear(state.rothDefaultEndYear()!) }})}.
+            Conversions this late are legal but each one must also sit on top of that year's RMD.
+          </span>
+        </label>
+      }
+    </div>
+    <label class="moves-toggle">
+      <input type="checkbox"
+        [checked]="state.rothCompareEnabled()"
+        (change)="state.rothCompareEnabled.set(!state.rothCompareEnabled())" />
+      <span>Also run the same futures with no conversions and compare side by side</span>
+    </label>
+
+    @if (state.rothConversionMode() === 'schedule') {
+    <h5 class="card-title">Conversion schedule (nominal $ per year)</h5>
     @for (c of state.rothConversions(); track $index; let i = $index) {
       <div class="timeline-row">
         <label class="tl-field">
@@ -452,6 +501,7 @@
     <button mat-stroked-button class="add-move-btn" (click)="addRothConversion()">
       + Add Conversion Range
     </button>
+    }
 
     <h4 class="card-title">Medicare IRMAA</h4>
     <label class="moves-toggle">

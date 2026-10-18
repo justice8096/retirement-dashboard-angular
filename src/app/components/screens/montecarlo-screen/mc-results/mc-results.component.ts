@@ -161,6 +161,10 @@ export class McResultsComponent {
       rmdWithdrawalOrder: s.rmdWithdrawalOrder(),
       rmdEffectiveTaxRate: s.rmdEffectiveTaxRate(),
       rothConversions: s.rothConversions(),
+      rothConversionMode: s.rothConversionMode(),
+      rothBracketCeilingPct: s.rothBracketCeilingPct(),
+      rothConversionEndYear: s.rothConversionEndYear(),
+      rothCompareEnabled: s.rothCompareEnabled(),
       irmaaEnabled: s.irmaaEnabled(),
       irmaaPartD: s.irmaaPartD(),
       irmaaPriorMagi2: s.irmaaPriorMagi2(),
@@ -253,6 +257,79 @@ export class McResultsComponent {
       };
     });
   });
+  /* --- Roth with/without comparison (common-seed twin run) --- */
+
+  /** Rows for the side-by-side table. `delta` is with minus without;
+   *  `goodWhen` says which direction is the favorable one so the template
+   *  can tone the delta without the reader doing sign arithmetic. */
+  protected readonly rothCompare = computed(() => {
+    const withR = this.state.results();
+    const without = this.state.resultsWithoutRoth();
+    if (!withR?.rmd || !without?.rmd) return null;
+    const sum = (a: number[] | undefined) => (a ?? []).reduce((s, v) => s + v, 0);
+    const peak = (a: number[]) => a.reduce((m, v) => Math.max(m, v), 0);
+    const w = withR.rmd;
+    const o = without.rmd;
+    const rows: { label: string; without: number; with: number; delta: number; kind: 'pct' | 'usd'; goodWhen: 'up' | 'down'; sub?: string }[] = [
+      { label: 'After-tax success rate', without: o.afterTax.successRate * 100, with: w.afterTax.successRate * 100, delta: 0, kind: 'pct', goodWhen: 'up',
+        sub: 'futures above $0 after deferred tax on what is left pre-tax' },
+      { label: 'After-tax median end balance', without: o.afterTax.median, with: w.afterTax.median, delta: 0, kind: 'usd', goodWhen: 'up',
+        sub: 'the fair comparison: conversions prepay tax the other leg still owes' },
+      { label: 'Nominal median end balance', without: without.median, with: withR.median, delta: 0, kind: 'usd', goodWhen: 'up',
+        sub: 'before deferred tax; conversions always look worse here' },
+      { label: 'Nominal success rate', without: without.successRate * 100, with: withR.successRate * 100, delta: 0, kind: 'pct', goodWhen: 'up' },
+      { label: 'Conversion tax paid', without: sum(o.meanConversionTaxByYear), with: sum(w.meanConversionTaxByYear), delta: 0, kind: 'usd', goodWhen: 'down',
+        sub: 'paid up front, out of the portfolio' },
+      { label: 'Lifetime forced-RMD tax', without: sum(o.meanTaxByYear), with: sum(w.meanTaxByYear), delta: 0, kind: 'usd', goodWhen: 'down' },
+      { label: 'Lifetime IRMAA surcharges', without: sum(o.meanIrmaaByYear), with: sum(w.meanIrmaaByYear), delta: 0, kind: 'usd', goodWhen: 'down' },
+      { label: 'Peak yearly RMD', without: peak(o.meanGrossByYear), with: peak(w.meanGrossByYear), delta: 0, kind: 'usd', goodWhen: 'down' },
+      { label: 'Pre-tax balance left at the end', without: o.meanTraditionalEndByYear.at(-1) ?? 0, with: w.meanTraditionalEndByYear.at(-1) ?? 0, delta: 0, kind: 'usd', goodWhen: 'down',
+        sub: 'what heirs or you would still owe ordinary tax on' },
+    ];
+    for (const r of rows) r.delta = r.with - r.without;
+    const convTotal = sum(w.meanConversionByYear);
+    const convTax = sum(w.meanConversionTaxByYear);
+    const taxSaved = (sum(o.meanTaxByYear) - sum(w.meanTaxByYear)) + (sum(o.meanIrmaaByYear) - sum(w.meanIrmaaByYear));
+    return {
+      rows,
+      convTotal,
+      convTax,
+      taxSaved,
+      netLifetimeTax: taxSaved - convTax,
+      afterTaxMedianDelta: w.afterTax.median - o.afterTax.median,
+      afterTaxSuccessDeltaPts: (w.afterTax.successRate - o.afterTax.successRate) * 100,
+    };
+  });
+
+  /** One plain sentence saying which leg came out ahead and by how much. */
+  protected readonly rothVerdict = computed(() => {
+    const c = this.rothCompare();
+    if (!c) return '';
+    const d = c.afterTaxMedianDelta;
+    const pts = c.afterTaxSuccessDeltaPts;
+    const dir = d >= 0 ? 'ahead' : 'behind';
+    const ptsTxt = Math.abs(pts) >= 0.5
+      ? ` and ${Math.abs(pts).toFixed(0)} point${Math.abs(pts) >= 1.5 ? 's' : ''} ${pts >= 0 ? 'higher' : 'lower'} on after-tax success`
+      : ' with no real change in after-tax success';
+    return `Converting ${this.fmtK(c.convTotal)} (paying ${this.fmtK(c.convTax)} in tax along the way) `
+      + `leaves the median future ${this.fmtK(Math.abs(d))} ${dir} after tax${ptsTxt}. `
+      + `It avoids ${this.fmtK(c.taxSaved)} of later RMD tax and IRMAA, `
+      + (c.netLifetimeTax >= 0
+        ? `so lifetime tax is ${this.fmtK(c.netLifetimeTax)} lower.`
+        : `which does not cover the conversion tax: lifetime tax is ${this.fmtK(-c.netLifetimeTax)} higher.`);
+  });
+
+  protected deltaTone(delta: number, goodWhen: 'up' | 'down', kind: 'pct' | 'usd'): 'better' | 'worse' | 'flat' {
+    const threshold = kind === 'pct' ? 0.5 : 500;
+    if (Math.abs(delta) < threshold) return 'flat';
+    return (delta > 0) === (goodWhen === 'up') ? 'better' : 'worse';
+  }
+
+  protected fmtDelta(delta: number, kind: 'pct' | 'usd'): string {
+    const sign = delta > 0 ? '+' : (delta < 0 ? '-' : '');
+    return kind === 'pct' ? `${sign}${Math.abs(delta).toFixed(0)} pts` : `${sign}${this.fmtK(Math.abs(delta))}`;
+  }
+
   protected saveChartsPng(): void {
     const r = this.state.results();
     if (!r) return;
