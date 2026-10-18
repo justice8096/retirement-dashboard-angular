@@ -231,7 +231,8 @@ export class MonteCarloStateService {
       this.rothConversionByYear().some((v) => v > 0)
     ));
   /** Sim year the fill-bracket window ends under the engine default:
-   *  the year before the first living adult reaches RMD start age. */
+   *  the year before the next adult reaches RMD start age (adults already
+   *  past it are skipped; mirrors monte-carlo.ts). null = whole horizon. */
   readonly rothDefaultEndYear = computed<number | null>(() => {
     const start = this.household()?.planningStartYear ?? new Date().getFullYear();
     let first = Infinity;
@@ -239,11 +240,12 @@ export class MonteCarloStateService {
       const by = a.birthYear;
       if (!by) continue;
       const startAge = by >= 1960 ? 75 : (by >= 1951 ? 73 : 72);
-      first = Math.min(first, by + startAge - start);
+      const startSimYear = by + startAge - start;
+      if (startSimYear >= 1) first = Math.min(first, startSimYear);
     }
     if (!Number.isFinite(first)) return null;
     const end = first - 1;
-    return end >= 0 && end < this.years() ? end : null;
+    return end < this.years() ? end : null;
   });
 
   /* ─── Results + stale-results flag ─────────────────────────────── */
