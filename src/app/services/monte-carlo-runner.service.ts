@@ -263,6 +263,8 @@ export class MonteCarloRunnerService implements OnDestroy {
       // Social Security slice of income: bracket-mode tax and IRMAA read it.
       // Inert for the scheduled-cut path without ssCutSimYear.
       ssMonthlyIncome: s.ssMonthly(),
+      // First check later than January of year 0: unpaid months are left out.
+      ssStartMonth: Math.min(11, Math.max(0, Math.floor(Number(s.ssStartMonth()) || 0))),
       // RMD / Roth conversions / IRMAA (engine #177, #179, #180). The
       // household pre-tax balance from FinancialSettings is assigned to the
       // first adult; a per-owner split is a follow-up.

@@ -61,6 +61,8 @@ export class MonteCarloStateService {
   readonly selectedLocationId = signal<string>('');
   readonly portfolio = signal(0);
   readonly ssMonthly = signal(0);
+  /** Month of year 0 the first Social Security check arrives: 0 = January (full year). */
+  readonly ssStartMonth = signal(0);
   readonly monthlyIncome = signal(0);
   readonly partTimeMonthlyIncome = signal(0);
   readonly partTimeEndYear = signal(0);
@@ -523,7 +525,7 @@ export class MonteCarloStateService {
     effect(() => {
       // Dependency-read each input. Order doesn't matter; Angular tracks
       // any signal read inside this effect body.
-      this.portfolio(); this.ssMonthly(); this.monthlyIncome();
+      this.portfolio(); this.ssMonthly(); this.ssStartMonth(); this.monthlyIncome();
       this.partTimeMonthlyIncome(); this.partTimeEndYear();
       this.runs(); this.years();
       this.meanReturn(); this.volatility();

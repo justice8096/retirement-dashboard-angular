@@ -109,6 +109,7 @@ export class McResultsComponent {
       location: { id: s.selectedLocationId(), name: s.selectedLoc()?.name },
       portfolio: s.portfolio(),
       ssMonthly: s.ssMonthly(),
+      ssStartMonth: s.ssStartMonth(),
       monthlyIncome: s.monthlyIncome(),
       partTimeMonthlyIncome: s.partTimeMonthlyIncome(),
       partTimeEndYear: s.partTimeEndYear(),

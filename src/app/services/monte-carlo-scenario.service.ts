@@ -11,6 +11,7 @@ export interface MonteCarloScenarioParams {
   location: { id: string; name: string | undefined };
   portfolio: number;
   ssMonthly: number;
+  ssStartMonth?: number;
   monthlyIncome: number;
   partTimeMonthlyIncome: number;
   partTimeEndYear: number;

@@ -29,6 +29,19 @@
     </label>
 
     <label class="param">
+      <span class="param-label">First Social Security check</span>
+      <select class="param-input"
+        [ngModel]="state.ssStartMonth()" (ngModelChange)="state.ssStartMonth.set(+$event)">
+        @for (name of monthNames; track $index) {
+          <option [value]="$index">{{ name }} of year 0</option>
+        }
+      </select>
+      <span class="param-hint" [class]="dyscalculia.numberSpacingClass()">
+        {{ 12 - state.ssStartMonth() }} checks in year 0 · {{ fmt(state.ssMonthly() * (12 - state.ssStartMonth()), '') }}
+      </span>
+    </label>
+
+    <label class="param">
       <span class="param-label">Other Income ($/mo)</span>
       <input appNumeric="currency" class="param-input" [class]="dyscalculia.numberSpacingClass()"
         [ngModel]="state.monthlyIncome()" (ngModelChange)="state.monthlyIncome.set($event)" />

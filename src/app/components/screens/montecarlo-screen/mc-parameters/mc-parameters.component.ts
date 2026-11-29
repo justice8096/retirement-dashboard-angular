@@ -32,6 +32,8 @@ export class McParametersComponent {
   protected readonly loc = inject(LocationService);
   protected readonly dyscalculia = inject(DyscalculiaService);
   protected readonly state = inject(MonteCarloStateService);
+
+  protected readonly monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   private readonly currency = inject(CurrencyFormatService);
 
   /** Template adapter — keeps existing `fmt(x)` / `fmt(x, '/yr')` template
