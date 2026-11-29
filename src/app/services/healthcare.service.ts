@@ -7,6 +7,12 @@ import {
   fpl2026 as fplForHousehold,
   applicablePctCliff2026 as applicablePctCliff,
 } from '@retirement/shared/engine/aca-constants.js';
+import {
+  resolvePreMedicareCoverage,
+  listPreMedicareCoverageOptions,
+  type PreMedicareCoverageOption,
+  type ResolvedPreMedicareCoverage,
+} from '@retirement/shared/engine/pre-medicare-coverage.js';
 import { apportion as apportionPure, ApportionStrategy as PureApportionStrategy } from '../lib/apportion';
 import { taxableSocialSecurity } from '../lib/taxable-social-security';
 
@@ -27,11 +33,25 @@ export type ApportionStrategy = PureApportionStrategy;
  */
 export type SubsidyRegime = 'cliff' | 'enhanced';
 
-export type HealthcareSource = 'medicare' | 'aca-subsidized' | 'aca-unsubsidized' | 'mixed' | 'none';
+/**
+ * `cobra`          : employer-plan continuation (COBRA / eCOBRA). Never subsidised.
+ * `aca-full-price` : a marketplace plan the household chose to price at the
+ *                    full sticker, whatever its income.
+ * `aca-unsubsidized` stays reserved for "income too high for a credit".
+ */
+export type HealthcareSource =
+  | 'medicare' | 'aca-subsidized' | 'aca-unsubsidized'
+  | 'cobra' | 'aca-full-price'
+  | 'mixed' | 'none';
+
+/** localStorage key for per-location coverage picks made in the UI. */
+const COVERAGE_OVERRIDES_KEY = 'retirement.preMedicareCoverageOverrides.v1';
 
 export interface HealthcareDecision {
   monthlyCost: number;
   source: HealthcareSource;
+  /** Pre-Medicare coverage the price is based on (chosen option or ACA default). */
+  coverage?: ResolvedPreMedicareCoverage;
   adultsPreMedicare: number;
   adultsMedicare: number;
   hasPreMedicareAdult: boolean;
@@ -171,6 +191,64 @@ export class HealthcareService {
    * leaves it on. See docs/ACA-MAGI-CONSISTENCY.md.
    */
   readonly firstYearUnsubsidized = signal<boolean>(true);
+
+  /**
+   * Per-location pre-Medicare coverage picks made in the UI
+   * (location id -> option id). A pick wins over the `selected` option stored
+   * with the location data. Kept in this browser only: it is a what-if
+   * switch, not household data.
+   */
+  readonly coverageOverrides = signal<Record<string, string>>(this.readCoverageOverrides());
+
+  private readCoverageOverrides(): Record<string, string> {
+    try {
+      const raw = globalThis.localStorage?.getItem(COVERAGE_OVERRIDES_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof v === 'string' && v) out[k] = v;
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
+  /** Coverage options a location offers (empty for locations without a choice). */
+  coverageOptions(location: LocationFull): PreMedicareCoverageOption[] {
+    return listPreMedicareCoverageOptions(location);
+  }
+
+  /** The coverage a pre-Medicare household is priced on at this location. */
+  coverageFor(location: LocationFull): ResolvedPreMedicareCoverage {
+    return resolvePreMedicareCoverage(location, this.coverageOverrides()[location.id]);
+  }
+
+  /**
+   * Pick a coverage option for a location. Pass null to go back to the choice
+   * stored with the location data.
+   */
+  setCoverageChoice(locationId: string, optionId: string | null): void {
+    this.coverageOverrides.update(prev => {
+      const next = { ...prev };
+      if (optionId) next[locationId] = optionId;
+      else delete next[locationId];
+      return next;
+    });
+    try {
+      globalThis.localStorage?.setItem(COVERAGE_OVERRIDES_KEY, JSON.stringify(this.coverageOverrides()));
+    } catch {
+      // Storage unavailable (private mode, quota): the pick still holds for this session.
+    }
+  }
+
+  /** Source label for an all-pre-Medicare household on the given coverage. */
+  private preMedicareSource(coverage: ResolvedPreMedicareCoverage, subsidyApplied: boolean): HealthcareSource {
+    if (coverage.type === 'cobra') return 'cobra';
+    if (coverage.origin === 'selected' && !coverage.subsidyEligible) return 'aca-full-price';
+    return subsidyApplied ? 'aca-subsidized' : 'aca-unsubsidized';
+  }
 
   /**
    * Applicable-percentage under the cliff regime. Exposed so callers (e.g.
@@ -549,9 +627,11 @@ export class HealthcareService {
     const adults = this.adults();
 
     const medicareMonthly = location.monthlyCosts['healthcare']?.typical ?? 0;
-    const acaFull = location.monthlyCosts['healthcarePreMedicare']?.typical
-      ?? location.healthcare?.acaMarketplace?.benchmarkSilverMonthly2Adult
-      ?? 0;
+    // Pre-Medicare price: the household's chosen coverage (COBRA / eCOBRA or
+    // a marketplace plan) when the location declares one, otherwise the ACA
+    // benchmark silver sticker.
+    const coverage = this.coverageFor(location);
+    const acaFull = coverage.monthly2Adult;
     const marketplace = location.healthcare?.acaMarketplace;
     const acaEstimate = marketplace ? {
       rateArea: marketplace.rateArea,
@@ -592,7 +672,8 @@ export class HealthcareService {
     if (adultsPre + adultsMed === 0) {
       return {
         monthlyCost: acaFull,
-        source: 'aca-unsubsidized',
+        source: this.preMedicareSource(coverage, false),
+        coverage,
         adultsPreMedicare: 2,
         adultsMedicare: 0,
         hasPreMedicareAdult: true,
@@ -614,8 +695,7 @@ export class HealthcareService {
       : 0;
 
     // If acaFull is a 2-adult figure, halve it per-adult; if single figure is given, prefer that.
-    const acaSinglePrice = location.healthcare?.acaMarketplace?.benchmarkSilverMonthlySingle;
-    const perAdultAcaFull = acaSinglePrice ?? (acaFull / 2);
+    const perAdultAcaFull = coverage.monthlySingle || (acaFull / 2);
 
     // ACA subsidy calc — regime-dependent:
     //   `cliff`    (default for 2026): sliding applicable-pct by FPL bucket,
@@ -650,7 +730,9 @@ export class HealthcareService {
       ? Math.min(perAdultAcaFull, (annualCap / 12) / adultsPre)
       : perAdultAcaFull;
     // Subsidy helps iff the computed cap produces a price below the sticker.
-    const subsidyEligible = magi > 0 && !aboveCliff && perAdultAcaSubsidized < perAdultAcaFull;
+    // COBRA and full-price marketplace coverage never take the credit.
+    const subsidyEligible = coverage.subsidyEligible
+      && magi > 0 && !aboveCliff && perAdultAcaSubsidized < perAdultAcaFull;
 
     const acaPerAdult = subsidyEligible ? perAdultAcaSubsidized : perAdultAcaFull;
 
@@ -658,12 +740,13 @@ export class HealthcareService {
 
     const source: HealthcareSource =
       adultsPre === 0 ? 'medicare' :
-      adultsMed === 0 ? (subsidyEligible ? 'aca-subsidized' : 'aca-unsubsidized') :
+      adultsMed === 0 ? this.preMedicareSource(coverage, subsidyEligible) :
       'mixed';
 
     return {
       monthlyCost,
       source,
+      coverage,
       adultsPreMedicare: adultsPre,
       adultsMedicare: adultsMed,
       hasPreMedicareAdult: adultsPre > 0,

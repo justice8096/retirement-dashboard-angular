@@ -8,6 +8,7 @@ import { LocationFull } from '@models/api.model';
 import { runMonteCarlo } from '@retirement/shared/engine/monte-carlo.js';
 import type { MonteCarloParams } from '@retirement/shared/engine/monte-carlo.js';
 import { aggregateRentalIncome } from '@retirement/shared/engine/rental-income.js';
+import { coverageYears } from '@retirement/shared/engine/pre-medicare-coverage.js';
 import { monthlyMedicareFor } from '@app/lib/irmaa';
 import { buildPetCostByYear, buildDependentCostByYear } from '@retirement/shared/engine/household-costs.js';
 import { buildWorkerRequest } from '@app/lib/monte-carlo-worker-protocol';
@@ -361,6 +362,18 @@ export class MonteCarloRunnerService implements OnDestroy {
       ?? loc.healthcare?.acaMarketplace?.benchmarkSilverMonthly2Adult ?? 0;
     const foreignHealthcareMonthly = monthlyCosts['healthcare']?.typical ?? 0;
     const acaSubsidyCapPct = loc.healthcare?.acaMarketplace?.premiumCapPctOfIncome ?? 0.085;
+    // Chosen pre-Medicare coverage (COBRA / eCOBRA, or a marketplace plan at
+    // the full sticker). Passed only when the household picked an option, so
+    // locations without a choice run exactly as before. A time-limited
+    // option (COBRA) drops back to the ACA benchmark above once it runs out.
+    const coverage = this.healthcare.coverageFor(loc);
+    const preMedicareCoverage = isUS && coverage.origin === 'selected'
+      ? {
+          monthly: coverage.monthly2Adult,
+          subsidyEligible: coverage.subsidyEligible,
+          years: coverageYears(coverage.maxMonths),
+        }
+      : undefined;
     // Self-consistent per-location values: the income tax + steady ACA MAGI
     // are computed on THIS location's actual draw (costs + real healthcare +
     // tax), so each segment reprices ACA against where you'd actually be
@@ -378,6 +391,7 @@ export class MonteCarloRunnerService implements OnDestroy {
       medicareMonthly,
       acaUnsubsidizedMonthly,
       acaSubsidyCapPct,
+      preMedicareCoverage,
       foreignHealthcareMonthly,
       isUS,
       magiAnnual: consistent.magiUsed,

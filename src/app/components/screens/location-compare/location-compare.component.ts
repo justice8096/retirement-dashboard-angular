@@ -67,9 +67,10 @@ export class LocationCompareComponent implements OnInit {
       //                        worst-case MAGI = city annual need). This is
       //                        the "penalty for moving here without tax-efficient
       //                        planning" signal.
-      const acaFull = city.monthlyCosts?.['healthcarePreMedicare']?.typical
-        ?? city.healthcare?.acaMarketplace?.benchmarkSilverMonthly2Adult
-        ?? 0;
+      // Price of the coverage the household is on here: the chosen option
+      // (COBRA / eCOBRA, full-price marketplace) or the ACA benchmark.
+      const coverage = this.healthcare.coverageFor(city);
+      const acaFull = coverage.monthly2Adult;
       const adults = Math.max(2,
         (this.healthcare.household()?.members ?? []).filter(m => m.role !== 'dependent').length
       );
@@ -80,7 +81,9 @@ export class LocationCompareComponent implements OnInit {
       const aspirationalMagi = Math.min(Math.max(decision.magiUsed, 0), cliffCeilingMagi);
       const aspirationalFplPct = (aspirationalMagi / fpl) * 100;
       const applicablePct = this.healthcare.applicablePctForCliff(aspirationalFplPct);
-      const subsidizedMonthly = applicablePct != null && aspirationalMagi > 0
+      // Coverage that cannot take the tax credit (COBRA, full-price plan)
+      // costs the same however low MAGI goes: no "if subsidized" saving.
+      const subsidizedMonthly = coverage.subsidyEligible && applicablePct != null && aspirationalMagi > 0
         ? Math.min(acaFull, aspirationalMagi * applicablePct / 12)
         : acaFull;
       const bundleIfSubsidized = this.tax.totalWithIncomeTax(city, {
@@ -95,9 +98,8 @@ export class LocationCompareComponent implements OnInit {
       const worstCaseMagi = cityAnnualCost; // no Roth → full cost hits MAGI
       const worstCaseFplPct = (worstCaseMagi / fpl) * 100;
       const worstCaseApplicable = this.healthcare.applicablePctForCliff(worstCaseFplPct);
-      const perAdultFull = city.healthcare?.acaMarketplace?.benchmarkSilverMonthlySingle
-        ?? acaFull / 2;
-      const worstCaseHealthcareMonthly = worstCaseApplicable != null
+      const perAdultFull = coverage.monthlySingle || acaFull / 2;
+      const worstCaseHealthcareMonthly = coverage.subsidyEligible && worstCaseApplicable != null
         ? Math.min(perAdultFull * adults, worstCaseMagi * worstCaseApplicable / 12)
         : perAdultFull * adults; // above cliff → full sticker
       const cliffPenaltyMonthly = Math.max(0, worstCaseHealthcareMonthly - subsidizedMonthly);
@@ -262,15 +264,78 @@ export class LocationCompareComponent implements OnInit {
   healthcareTooltip(city: LocationFull): string {
     const d = this.cityFinances().get(city.id)?.decision;
     if (!d) return '';
+    const chosen = d.coverage?.origin === 'selected' && d.hasPreMedicareAdult ? d.coverage : null;
     const lines = [
-      `Coverage: ${d.source}`,
+      `Coverage: ${chosen ? chosen.label : d.source}`,
       `MAGI for this city: ${this.fmtYear(d.magiUsed)}`,
       `FPL: ${this.fmtFplPct(d.fplPct ?? 0)}`,
       `Adults <65 / 65+: ${d.adultsPreMedicare} / ${d.adultsMedicare}`,
     ];
     if (d.aboveFplCliff) lines.push('Above 400% FPL cliff → no subsidy');
     if (d.subsidyEligible) lines.push('Subsidy active');
+    if (chosen && !chosen.subsidyEligible) lines.push('Full premium: no tax credit applies to this coverage');
+    if (chosen?.maxMonths) lines.push(`Lasts up to ${chosen.maxMonths} months`);
     return lines.join('\n');
+  }
+
+  /* Internet, power and pet facts (optional per location) */
+
+  /** True when any compared location carries internet, power or pet details. */
+  hasInfrastructureInfo(): boolean {
+    return this.locations().some(c => !!(c.internetOptions || c.powerInfrastructure || c.petConsiderations));
+  }
+
+  starlinkText(city: LocationFull): string {
+    const io = city.internetOptions;
+    if (!io || io.starlink == null) return '–';
+    if (!io.starlink) return 'Not available';
+    const parts = [
+      io.starlinkCost != null ? `${this.fmt(io.starlinkCost)}/mo` : '',
+      io.starlinkSpeed ?? '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(', ') : 'Available';
+  }
+
+  powerText(city: LocationFull): string {
+    const p = city.powerInfrastructure;
+    if (!p) return '–';
+    const parts = [
+      p.gridReliability ? `Grid ${p.gridReliability}` : '',
+      p.solarViability ? `solar ${p.solarViability}` : '',
+      p.solarPaybackYears ? `payback ${p.solarPaybackYears.min}-${p.solarPaybackYears.max} years` : '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(', ') : '–';
+  }
+
+  petText(city: LocationFull): string {
+    const p = city.petConsiderations;
+    if (!p) return '–';
+    const parts = [
+      p.breedRestrictions === false ? 'No breed restrictions' : p.breedRestrictions ? 'Breed restrictions apply' : '',
+      p.climateRiskForColdBreeds ? `heat risk for cold-climate breeds: ${p.climateRiskForColdBreeds}` : '',
+      p.venomousWildlife?.length ? `watch for ${p.venomousWildlife.join(' and ')}` : '',
+    ].filter(Boolean);
+    return parts.length ? parts.join('; ') : '–';
+  }
+
+  /* Pre-Medicare coverage picker (COBRA / eCOBRA vs marketplace options) */
+
+  /** Coverage options to offer for a city; empty when there is no choice to make. */
+  coverageOptions(city: LocationFull) {
+    const decision = this.cityFinances().get(city.id)?.decision;
+    if (!decision?.hasPreMedicareAdult) return [];
+    const options = this.healthcare.coverageOptions(city);
+    return options.length > 1 ? options : [];
+  }
+
+  /** Id of the option currently priced for a city. */
+  coverageId(city: LocationFull): string {
+    return this.healthcare.coverageFor(city).id;
+  }
+
+  onCoverageChange(city: LocationFull, event: Event): void {
+    const value = (event.target as HTMLSelectElement | null)?.value;
+    if (value) this.healthcare.setCoverageChoice(city.id, value);
   }
 
   /* ─── Audit banner helpers — surface the inputs driving the numbers ── */

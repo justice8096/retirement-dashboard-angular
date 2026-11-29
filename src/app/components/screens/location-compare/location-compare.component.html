@@ -164,6 +164,8 @@
                       @case ('medicare') { Medicare — all adults 65+ }
                       @case ('aca-subsidized') { ACA subsidized ({{ fmt(loc.annualIncome()) }}/yr MAGI) }
                       @case ('aca-unsubsidized') { ACA full sticker — income above subsidy cutoff }
+                      @case ('cobra') { COBRA continuation, full premium }
+                      @case ('aca-full-price') { ACA at full price, no tax credit }
                       @case ('mixed') { Mixed — one spouse Medicare, one ACA }
                       @default { — }
                     }
@@ -179,6 +181,17 @@
                             [title]="(est.rateArea ? est.rateArea + ' · ' : '') + (est.disclaimer ?? 'estimated')">
                         ~{{ est.level?.charAt(0) ?? '?' }}
                       </span>
+                    }
+                    @if (coverageOptions(city); as opts) {
+                      @if (opts.length) {
+                        <select class="coverage-select"
+                                [attr.aria-label]="'Pre-Medicare coverage for ' + city.name"
+                                (change)="onCoverageChange(city, $event)">
+                          @for (o of opts; track o.id) {
+                            <option [value]="o.id" [selected]="o.id === coverageId(city)">{{ o.label }}</option>
+                          }
+                        </select>
+                      }
                     }
                   </td>
                 }
@@ -298,6 +311,47 @@
                     </td>
                   }
                 </tr>
+                @if (hasInfrastructureInfo()) {
+                  <tr>
+                    <td class="label-col sticky-col row-label">
+                      <span class="row-icon">🛰️</span> Starlink
+                    </td>
+                    @for (city of locations(); track city.id) {
+                      <td class="city-col">
+                        <div class="metric-cell">
+                          <span class="metric-name">Starlink</span>
+                          <span class="metric-text-val">{{ starlinkText(city) }}</span>
+                        </div>
+                      </td>
+                    }
+                  </tr>
+                  <tr>
+                    <td class="label-col sticky-col row-label">
+                      <span class="row-icon">⚡</span> Power and solar
+                    </td>
+                    @for (city of locations(); track city.id) {
+                      <td class="city-col">
+                        <div class="metric-cell">
+                          <span class="metric-name">Power and solar</span>
+                          <span class="metric-text-val">{{ powerText(city) }}</span>
+                        </div>
+                      </td>
+                    }
+                  </tr>
+                  <tr>
+                    <td class="label-col sticky-col row-label">
+                      <span class="row-icon">🐾</span> Dogs
+                    </td>
+                    @for (city of locations(); track city.id) {
+                      <td class="city-col">
+                        <div class="metric-cell">
+                          <span class="metric-name">Dogs</span>
+                          <span class="metric-text-val">{{ petText(city) }}</span>
+                        </div>
+                      </td>
+                    }
+                  </tr>
+                }
               }
 
               <!-- Section: Healthcare -->

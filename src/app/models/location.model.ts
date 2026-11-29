@@ -1,5 +1,6 @@
 import type { Source, ProConBullet } from './shared.model';
 import type { TaxInfo } from './tax.model';
+import type { PreMedicareCoverage } from '@retirement/shared/engine/pre-medicare-coverage.js';
 
 export interface LocationSummary {
   id: string;
@@ -77,6 +78,12 @@ export interface HealthcareInfo {
   notes?: string;
   /** ACA marketplace pricing for pre-Medicare retirees. */
   acaMarketplace?: AcaMarketplaceInfo;
+  /**
+   * Ways an under-65 household can be insured here (COBRA / eCOBRA,
+   * marketplace) and which one was picked. Optional: without it the
+   * location is priced on the ACA benchmark with subsidy rules.
+   */
+  preMedicareCoverage?: PreMedicareCoverage;
 }
 
 export interface LifestyleInfo {
@@ -127,8 +134,52 @@ export interface LocationFull {
   pros?: ProConBullet[];
   cons?: ProConBullet[];
   taxes?: TaxInfo;
+  /** Internet choices beyond the headline speed in `lifestyle.internetSpeed`. */
+  internetOptions?: InternetOptions;
+  /** Dog-relevant facts: breed rules, heat risk, wildlife hazards, vet prices. */
+  petConsiderations?: PetConsiderations;
+  /** Grid reliability and home-solar economics. */
+  powerInfrastructure?: PowerInfrastructure;
   monthlyCostTotal?: number;
   _version?: number;
+}
+
+/** A low-high pair, e.g. years or dollars. */
+export interface NumberRange {
+  min: number;
+  max: number;
+}
+
+export interface InternetOptions {
+  fiber?: boolean;
+  fiberSpeed?: string;
+  starlink?: boolean;
+  /** Monthly Starlink price in whole USD. */
+  starlinkCost?: number;
+  starlinkSpeed?: string;
+  localBroadband?: string;
+  reliability?: 'excellent' | 'good' | 'fair' | 'poor';
+}
+
+export interface PetConsiderations {
+  breedRestrictions?: boolean;
+  bslDetails?: string;
+  climateRiskForColdBreeds?: 'none' | 'low' | 'moderate' | 'high' | 'dangerous';
+  avgHighTempF?: number;
+  venomousWildlife?: string[];
+  vetAccess?: 'excellent' | 'good' | 'limited' | 'minimal';
+  vetCostRange?: string;
+}
+
+export interface PowerInfrastructure {
+  gridReliability?: 'excellent' | 'good' | 'fair' | 'poor';
+  solarViability?: 'excellent' | 'good' | 'fair';
+  solarIncentives?: string;
+  /** USD per kWh. */
+  electricityCostPerKwh?: NumberRange;
+  solarPaybackYears?: NumberRange;
+  /** USD per installed watt. */
+  solarInstalledCostPerWatt?: NumberRange;
 }
 
 export type SupplementType = 'neighborhoods' | 'services' | 'inclusion' | 'detailed-costs' | 'local-info';
