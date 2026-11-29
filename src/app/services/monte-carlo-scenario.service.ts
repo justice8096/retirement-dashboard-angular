@@ -29,6 +29,8 @@ export interface MonteCarloScenarioParams {
   transitionExtraIncome: number;
   movesEnabled: boolean;
   moves: unknown;
+  coverageMonthsPlanned?: number | null;
+  carryCoverageAbroad?: boolean;
   oneTimeExpensesEnabled: boolean;
   oneTimeExpenses: unknown;
   oneTimeIncomesEnabled: boolean;

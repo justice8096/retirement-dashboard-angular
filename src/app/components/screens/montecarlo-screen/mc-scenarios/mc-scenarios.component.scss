@@ -10,7 +10,7 @@
 
 .timeline-row {
   display: grid;
-  grid-template-columns: 80px 1fr 100px 140px 36px;
+  grid-template-columns: 96px 1fr 100px 140px 36px;
   gap: 10px; align-items: center;
   padding: 8px 10px;
   background: var(--dark-bg-secondary); border-radius: 6px;
@@ -25,6 +25,12 @@
   font-variant-numeric: tabular-nums;
 }
 .tl-spacer { }
+.tl-when { display: flex; flex-direction: column; gap: 4px; }
+.coverage-plan {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 10px; background: var(--dark-bg-secondary); border-radius: 6px;
+}
+.coverage-months { max-width: 320px; }
 .tl-field { display: flex; flex-direction: column; gap: 2px; }
 .tl-field-loc { min-width: 0; } /* allow select to shrink in grid cell */
 .tl-small-label { font-size: calc(9px * var(--font-scale, 1)); color: var(--dark-text-muted); text-transform: uppercase; letter-spacing: 0.5px; }

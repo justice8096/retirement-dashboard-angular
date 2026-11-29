@@ -127,6 +127,8 @@ export class McResultsComponent {
       transitionExtraIncome: this.healthcare.transitionYearExtraIncome(),
       movesEnabled: s.movesEnabled(),
       moves: s.moves(),
+      coverageMonthsPlanned: s.coverageMonthsPlanned(),
+      carryCoverageAbroad: s.carryCoverageAbroad(),
       oneTimeExpensesEnabled: s.oneTimeExpensesEnabled(),
       oneTimeExpenses: s.oneTimeExpenses(),
       oneTimeIncomesEnabled: s.oneTimeIncomesEnabled(),

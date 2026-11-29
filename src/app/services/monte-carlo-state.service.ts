@@ -95,8 +95,17 @@ export class MonteCarloStateService {
   readonly historicalYears = HISTORICAL_RETURNS.map(r => r.year);
 
   /* ─── Multi-location schedule (deterministic) ──────────────────── */
-  readonly moves = signal<{ fromYear: number; locationId: string; moveCostUSD: number }[]>([]);
+  /** `fromMonth`: 0 = January through 11 = December of `fromYear` (default 0). */
+  readonly moves = signal<{ fromYear: number; fromMonth?: number; locationId: string; moveCostUSD: number }[]>([]);
   readonly movesEnabled = signal(false);
+  /**
+   * Months the starting location's chosen pre-Medicare coverage (COBRA /
+   * eCOBRA) is kept, counted from the first month of the plan. Null = the
+   * coverage's own limit.
+   */
+  readonly coverageMonthsPlanned = signal<number | null>(null);
+  /** Keep paying that coverage after a move abroad, for the months left. */
+  readonly carryCoverageAbroad = signal(false);
 
   /** One-time future expenses (cars, roof, tuition, big trips). */
   readonly oneTimeExpenses = signal<{ year: number; amountUSD: number; label: string; inflate: boolean }[]>([]);
@@ -525,6 +534,7 @@ export class MonteCarloStateService {
       this.regimeBearMean(); this.regimeBearVol();
       this.regimeBullToBear(); this.regimeBearToBull();
       this.moves(); this.movesEnabled();
+      this.coverageMonthsPlanned(); this.carryCoverageAbroad();
       this.oneTimeExpenses(); this.oneTimeExpensesEnabled();
       this.oneTimeIncomes(); this.oneTimeIncomesEnabled();
       this.inheritedIRAs(); this.inheritedIRAsEnabled();
