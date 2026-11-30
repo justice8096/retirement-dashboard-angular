@@ -9,7 +9,8 @@
   <h3 class="card-title">Location Schedule</h3>
   <p class="card-sub">
     Model multiple moves over the retirement horizon. Year 0 is your primary location
-    (selected above); add additional moves at later years. FX baseline resets at each
+    (selected above); add additional moves at later years, or later in year 0 by picking a
+    month. A year split between places is priced by the months spent in each. FX baseline resets at each
     move; inflation accumulates across segments so "$X in today's dollars" stays consistent.
   </p>
 
@@ -28,12 +29,24 @@
 
   @for (move of state.moves(); track $index; let i = $index) {
     <div class="timeline-row">
-      <label class="tl-field">
-        <span class="tl-small-label">Year</span>
-        <input appNumeric="age" class="tl-input" min="1" [max]="state.years() - 1"
-          [ngModel]="move.fromYear"
-          (ngModelChange)="patchMove(i, { fromYear: +$event })" />
-      </label>
+      <div class="tl-when">
+        <label class="tl-field">
+          <span class="tl-small-label">Year</span>
+          <input appNumeric="age" class="tl-input" min="0" [max]="state.years() - 1"
+            [ngModel]="move.fromYear"
+            (ngModelChange)="patchMove(i, { fromYear: +$event })" />
+        </label>
+        <label class="tl-field">
+          <span class="tl-small-label">From month</span>
+          <select class="tl-input"
+            [ngModel]="move.fromMonth ?? 0"
+            (ngModelChange)="patchMove(i, { fromMonth: +$event })">
+            @for (name of monthNames; track $index) {
+              <option [value]="$index">{{ name }}</option>
+            }
+          </select>
+        </label>
+      </div>
       <label class="tl-field tl-field-loc">
         <span class="tl-small-label">Move to</span>
         <select class="tl-input"
@@ -66,6 +79,24 @@
           (ngModelChange)="patchMove(i, { moveCostUSD: +$event })" />
       </label>
       <button class="tl-remove" (click)="removeMove(i)" aria-label="Remove move">✕</button>
+    </div>
+  }
+
+  @if (startCoverage(); as cov) {
+    <div class="coverage-plan">
+      <span class="tl-small-label">Coverage at the starting location: {{ cov.label }}</span>
+      <label class="tl-field coverage-months">
+        <span class="tl-small-label">Months kept, counted from the first month of the plan</span>
+        <input appNumeric="age" class="tl-input" min="1" [max]="cov.maxMonths ?? 240"
+          [ngModel]="state.coverageMonthsPlanned() ?? cov.maxMonths ?? null"
+          (ngModelChange)="state.coverageMonthsPlanned.set($event ? +$event : null)" />
+      </label>
+      <label class="moves-toggle">
+        <input type="checkbox"
+          [checked]="state.carryCoverageAbroad()"
+          (change)="state.carryCoverageAbroad.set(!state.carryCoverageAbroad())" />
+        <span>Keep paying it after a move abroad, until those months run out</span>
+      </label>
     </div>
   }
 

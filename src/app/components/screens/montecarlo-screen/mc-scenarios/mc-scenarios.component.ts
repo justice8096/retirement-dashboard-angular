@@ -6,6 +6,7 @@ import { DyscalculiaService } from '@services/dyscalculia.service';
 import { CurrencyFormatService } from '@services/currency-format.service';
 import { MonteCarloStateService } from '@services/monte-carlo-state.service';
 import { RentalIncomeService } from '@services/rental-income.service';
+import { HealthcareService } from '@services/healthcare.service';
 import { NumericInputDirective } from '@directives/numeric-input.directive';
 import { McLifeEventsTimelineComponent } from '../mc-life-events-timeline/mc-life-events-timeline.component';
 import { defaultLtcCostForCountry } from '@app/lib/ltc-costs';
@@ -43,6 +44,17 @@ export class McScenariosComponent {
   protected readonly dyscalculia = inject(DyscalculiaService);
   protected readonly state = inject(MonteCarloStateService);
   protected readonly rental = inject(RentalIncomeService);
+  private readonly healthcare = inject(HealthcareService);
+
+  protected readonly monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  /** The starting location's chosen pre-Medicare coverage, or null when it has none. */
+  protected startCoverage() {
+    const primary = this.state.selectedLoc();
+    if (!primary) return null;
+    const coverage = this.healthcare.coverageFor(primary);
+    return coverage.origin === 'selected' ? coverage : null;
+  }
   private readonly currency = inject(CurrencyFormatService);
 
   protected fmt(amount: number, unit: '/mo' | '/yr' | '' = '/mo'): string {
@@ -128,7 +140,7 @@ export class McScenariosComponent {
 
   protected patchMove(
     idx: number,
-    partial: Partial<{ fromYear: number; locationId: string; moveCostUSD: number }>,
+    partial: Partial<{ fromYear: number; fromMonth: number; locationId: string; moveCostUSD: number }>,
   ): void {
     this.state.moves.update(list =>
       list.map((m, i) => i === idx ? { ...m, ...partial } : m),

@@ -11,6 +11,7 @@ export interface MonteCarloScenarioParams {
   location: { id: string; name: string | undefined };
   portfolio: number;
   ssMonthly: number;
+  ssStartMonth?: number;
   monthlyIncome: number;
   partTimeMonthlyIncome: number;
   partTimeEndYear: number;
@@ -29,6 +30,8 @@ export interface MonteCarloScenarioParams {
   transitionExtraIncome: number;
   movesEnabled: boolean;
   moves: unknown;
+  coverageMonthsPlanned?: number | null;
+  carryCoverageAbroad?: boolean;
   oneTimeExpensesEnabled: boolean;
   oneTimeExpenses: unknown;
   oneTimeIncomesEnabled: boolean;

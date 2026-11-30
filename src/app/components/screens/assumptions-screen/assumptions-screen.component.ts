@@ -180,6 +180,8 @@ export class AssumptionsScreenComponent implements OnInit {
       case 'medicare':         return 'Medicare';
       case 'aca-subsidized':   return 'ACA (subsidized)';
       case 'aca-unsubsidized': return 'ACA (unsubsidized)';
+      case 'cobra':            return 'COBRA continuation';
+      case 'aca-full-price':   return 'ACA (full price)';
       case 'mixed':            return 'Mixed (Medicare + ACA)';
       default:                 return '—';
     }

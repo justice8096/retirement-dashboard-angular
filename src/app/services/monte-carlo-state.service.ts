@@ -61,6 +61,8 @@ export class MonteCarloStateService {
   readonly selectedLocationId = signal<string>('');
   readonly portfolio = signal(0);
   readonly ssMonthly = signal(0);
+  /** Month of year 0 the first Social Security check arrives: 0 = January (full year). */
+  readonly ssStartMonth = signal(0);
   readonly monthlyIncome = signal(0);
   readonly partTimeMonthlyIncome = signal(0);
   readonly partTimeEndYear = signal(0);
@@ -95,8 +97,17 @@ export class MonteCarloStateService {
   readonly historicalYears = HISTORICAL_RETURNS.map(r => r.year);
 
   /* ─── Multi-location schedule (deterministic) ──────────────────── */
-  readonly moves = signal<{ fromYear: number; locationId: string; moveCostUSD: number }[]>([]);
+  /** `fromMonth`: 0 = January through 11 = December of `fromYear` (default 0). */
+  readonly moves = signal<{ fromYear: number; fromMonth?: number; locationId: string; moveCostUSD: number }[]>([]);
   readonly movesEnabled = signal(false);
+  /**
+   * Months the starting location's chosen pre-Medicare coverage (COBRA /
+   * eCOBRA) is kept, counted from the first month of the plan. Null = the
+   * coverage's own limit.
+   */
+  readonly coverageMonthsPlanned = signal<number | null>(null);
+  /** Keep paying that coverage after a move abroad, for the months left. */
+  readonly carryCoverageAbroad = signal(false);
 
   /** One-time future expenses (cars, roof, tuition, big trips). */
   readonly oneTimeExpenses = signal<{ year: number; amountUSD: number; label: string; inflate: boolean }[]>([]);
@@ -514,7 +525,7 @@ export class MonteCarloStateService {
     effect(() => {
       // Dependency-read each input. Order doesn't matter; Angular tracks
       // any signal read inside this effect body.
-      this.portfolio(); this.ssMonthly(); this.monthlyIncome();
+      this.portfolio(); this.ssMonthly(); this.ssStartMonth(); this.monthlyIncome();
       this.partTimeMonthlyIncome(); this.partTimeEndYear();
       this.runs(); this.years();
       this.meanReturn(); this.volatility();
@@ -525,6 +536,7 @@ export class MonteCarloStateService {
       this.regimeBearMean(); this.regimeBearVol();
       this.regimeBullToBear(); this.regimeBearToBull();
       this.moves(); this.movesEnabled();
+      this.coverageMonthsPlanned(); this.carryCoverageAbroad();
       this.oneTimeExpenses(); this.oneTimeExpensesEnabled();
       this.oneTimeIncomes(); this.oneTimeIncomesEnabled();
       this.inheritedIRAs(); this.inheritedIRAsEnabled();

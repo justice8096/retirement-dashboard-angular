@@ -208,6 +208,7 @@ export class MonteCarloRunnerService implements OnDestroy {
       returnMode: s.returnMode(),
       historicalStartYear: s.historicalStartYear(),
       moveSchedule: this.buildSchedule(),
+      carriedCoverage: this.buildCarriedCoverage(),
       oneTimeExpenses: s.oneTimeExpensesEnabled()
         ? s.oneTimeExpenses().map(e => ({
             year: e.year,
@@ -262,6 +263,8 @@ export class MonteCarloRunnerService implements OnDestroy {
       // Social Security slice of income: bracket-mode tax and IRMAA read it.
       // Inert for the scheduled-cut path without ssCutSimYear.
       ssMonthlyIncome: s.ssMonthly(),
+      // First check later than January of year 0: unpaid months are left out.
+      ssStartMonth: Math.min(11, Math.max(0, Math.floor(Number(s.ssStartMonth()) || 0))),
       // RMD / Roth conversions / IRMAA (engine #177, #179, #180). The
       // household pre-tax balance from FinancialSettings is assigned to the
       // first adult; a per-owner split is a follow-up.
@@ -346,9 +349,35 @@ export class MonteCarloRunnerService implements OnDestroy {
     return undefined;
   }
 
+  /**
+   * Months the chosen pre-Medicare coverage runs, from the first month of
+   * the plan: its own limit, shortened by the user's planned months.
+   * Undefined = no limit.
+   */
+  private plannedCoverageMonths(maxMonths: number | undefined): number | undefined {
+    const planned = this.state.coverageMonthsPlanned();
+    const limit = Math.min(maxMonths ?? Infinity, planned != null && planned > 0 ? planned : Infinity);
+    return isFinite(limit) ? limit : undefined;
+  }
+
+  /**
+   * The starting location's chosen coverage, kept after a move abroad when
+   * the user opts in. Only meaningful for time-limited coverage: with no
+   * month limit there is nothing to carry "until it runs out".
+   */
+  private buildCarriedCoverage(): { monthly: number; months: number } | undefined {
+    if (!this.state.carryCoverageAbroad()) return undefined;
+    const primary = this.state.selectedLoc();
+    if (!primary || primary.country !== 'United States') return undefined;
+    const coverage = this.healthcare.coverageFor(primary);
+    if (coverage.origin !== 'selected') return undefined;
+    const months = this.plannedCoverageMonths(coverage.maxMonths);
+    return months ? { monthly: coverage.monthly2Adult, months } : undefined;
+  }
+
   /** Build one kernel-ready segment for a given location. Includes the richer
    *  healthcare/tax breakdown so the sim can swap ACA → Medicare per year. */
-  private buildSegmentForLocation(loc: LocationFull, fromYear: number, moveCostUSD?: number) {
+  private buildSegmentForLocation(loc: LocationFull, fromYear: number, moveCostUSD?: number, fromMonth = 0) {
     const monthlyCosts = loc.monthlyCosts ?? {};
     // When the pet cost curve is enabled it REPLACES the flat pet
     // categories — exclude them from the segment base so pets aren't
@@ -361,6 +390,18 @@ export class MonteCarloRunnerService implements OnDestroy {
       ?? loc.healthcare?.acaMarketplace?.benchmarkSilverMonthly2Adult ?? 0;
     const foreignHealthcareMonthly = monthlyCosts['healthcare']?.typical ?? 0;
     const acaSubsidyCapPct = loc.healthcare?.acaMarketplace?.premiumCapPctOfIncome ?? 0.085;
+    // Chosen pre-Medicare coverage (COBRA / eCOBRA, or a marketplace plan at
+    // the full sticker). Passed only when the household picked an option, so
+    // locations without a choice run exactly as before. A time-limited
+    // option (COBRA) drops back to the ACA benchmark above once it runs out.
+    const coverage = this.healthcare.coverageFor(loc);
+    const preMedicareCoverage = isUS && coverage.origin === 'selected'
+      ? {
+          monthly: coverage.monthly2Adult,
+          subsidyEligible: coverage.subsidyEligible,
+          months: this.plannedCoverageMonths(coverage.maxMonths),
+        }
+      : undefined;
     // Self-consistent per-location values: the income tax + steady ACA MAGI
     // are computed on THIS location's actual draw (costs + real healthcare +
     // tax), so each segment reprices ACA against where you'd actually be
@@ -369,6 +410,7 @@ export class MonteCarloRunnerService implements OnDestroy {
     const monthlyIncomeTax = consistent.monthlyTax ?? this.taxSvc.computeIncomeTax(loc, this.loc.annualIncome()).monthlyTax;
     return {
       fromYear,
+      fromMonth,
       baseCost: nonHealthcareBase + monthlyIncomeTax + medicareMonthly, // legacy fallback
       isForeign: loc.currency !== 'USD',
       moveCostUSD,
@@ -378,6 +420,7 @@ export class MonteCarloRunnerService implements OnDestroy {
       medicareMonthly,
       acaUnsubsidizedMonthly,
       acaSubsidyCapPct,
+      preMedicareCoverage,
       foreignHealthcareMonthly,
       isUS,
       magiAnnual: consistent.magiUsed,
@@ -613,10 +656,11 @@ export class MonteCarloRunnerService implements OnDestroy {
       for (const m of this.state.moves()) {
         const loc = all.find(l => l.id === m.locationId);
         if (!loc) continue;
-        entries.push(this.buildSegmentForLocation(loc, m.fromYear, m.moveCostUSD));
+        const month = Math.min(11, Math.max(0, Math.floor(Number(m.fromMonth) || 0)));
+        entries.push(this.buildSegmentForLocation(loc, m.fromYear, m.moveCostUSD, month));
       }
     }
-    entries.sort((a, b) => a.fromYear - b.fromYear);
+    entries.sort((a, b) => (a.fromYear * 12 + a.fromMonth) - (b.fromYear * 12 + b.fromMonth));
     // Always return at least the year-0 segment so the kernel uses the
     // rich breakdown (Medicare transition, income tax) even without moves.
     return entries;

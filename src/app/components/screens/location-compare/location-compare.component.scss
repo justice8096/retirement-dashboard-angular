@@ -168,6 +168,13 @@
     .audit-sep { color: var(--dark-text-muted); }
     .audit-hint { flex-basis: 100%; font-size: calc(10px * var(--font-scale, 1)); color: var(--dark-text-muted); font-style: italic; margin-top: 2px; }
     .audit-anchor { color: var(--dark-text-muted); font-style: italic; margin-left: 4px; }
+    .coverage-select {
+      display: block;
+      margin-top: 4px;
+      max-width: 100%;
+      font-size: calc(11px * var(--font-scale, 1));
+    }
+
     .aca-badge {
       display: inline-block;
       margin-left: 6px;
