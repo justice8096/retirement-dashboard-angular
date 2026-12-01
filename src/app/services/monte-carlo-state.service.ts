@@ -592,6 +592,13 @@ export class MonteCarloStateService {
       this.survivorCostRatio(); this.deceasedMemberIndex();
       this.survivorStepUpTaxableBalance(); this.survivorStepUpGainRatio(); this.survivorStepUpLtcgRate();
       this.survivorRelocateEnabled(); this.survivorRelocateLocationId(); this.survivorRelocateMoveCostUSD();
+      // RMD, Roth-conversion and IRMAA controls. All are sent to the engine
+      // on every run, and the comparison toggle decides whether the twin
+      // run exists at all, so any change invalidates prior results.
+      this.rmdEnabled(); this.rmdTaxMode(); this.rmdWithdrawalOrder(); this.rmdEffectiveTaxRate();
+      this.rothConversions(); this.rothConversionMode(); this.rothBracketCeilingPct();
+      this.rothConversionEndYear(); this.rothCompareEnabled();
+      this.irmaaEnabled(); this.irmaaPartD(); this.irmaaPriorMagi2(); this.irmaaPriorMagi1();
       // Rental properties (Todo #34) — kernel pre-computes per-year cash +
       // taxable arrays from this list, so any edit invalidates prior results.
       this.rental.properties();
