@@ -50,3 +50,35 @@ describe('MonteCarloStateService rothConversionByYear', () => {
     expect(s.irmaaPartD()).toBe(true);
   });
 });
+describe('MonteCarloStateService Roth comparison controls', () => {
+  let s: MonteCarloStateService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [MonteCarloStateService, provideHttpClient(), provideHttpClientTesting()],
+    });
+    s = TestBed.inject(MonteCarloStateService);
+    s.years.set(10);
+  });
+
+  it('defaults: schedule mode, 22% ceiling, auto end year, compare on', () => {
+    expect(s.rothConversionMode()).toBe('schedule');
+    expect(s.rothBracketCeilingPct()).toBe(22);
+    expect(s.rothConversionEndYear()).toBeNull();
+    expect(s.rothCompareEnabled()).toBe(true);
+    expect(s.resultsWithoutRoth()).toBeNull();
+  });
+
+  it('reports conversions as configured only when the RMD pass is on and something will convert', () => {
+    expect(s.rothConversionsConfigured()).toBe(false);
+    s.rmdEnabled.set(true);
+    expect(s.rothConversionsConfigured()).toBe(false);
+    s.rothConversions.set([{ fromYear: 0, toYear: 2, amountUSD: 10000 }]);
+    expect(s.rothConversionsConfigured()).toBe(true);
+    s.rothConversions.set([]);
+    s.rothConversionMode.set('fill-bracket');
+    expect(s.rothConversionsConfigured()).toBe(true);
+    s.rmdEnabled.set(false);
+    expect(s.rothConversionsConfigured()).toBe(false);
+  });
+});

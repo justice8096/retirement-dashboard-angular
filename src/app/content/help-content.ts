@@ -329,8 +329,16 @@ export const HELP_CONTENT: Record<string, HelpEntry> = {
           'Re-run the simulation. Compare the new success rate to the old one.',
         ],
       },
+      {
+        heading: 'Roth conversions: with vs without',
+        body: [
+          'Turn on RMDs and conversions, pick "Fill a tax bracket", and run. The dashboard runs the same futures twice: once converting, once not.',
+          'Both runs see the same market paths, so every difference in the comparison table comes from the conversions alone.',
+          'Judge by the after-tax rows. Converting always lowers the nominal balance because it pays tax early; the question is whether that beats paying it later at RMD time.',
+        ],
+      },
     ],
-    glossaryKeys: ['monte_carlo', 'success_rate', 'sequence_risk'],
+    glossaryKeys: ['monte_carlo', 'success_rate', 'sequence_risk', 'roth_conversion', 'fill_the_bracket', 'rmd'],
     related: ['assumptions', 'scenarios', 'withdrawal'],
     tips: [
       'The 5th percentile "worst case" is what to plan for. Not the average.',

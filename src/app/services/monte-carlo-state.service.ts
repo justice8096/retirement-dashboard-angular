@@ -212,9 +212,47 @@ export class MonteCarloStateService {
     }
     return out;
   });
+  /** How the yearly conversion is chosen: the nominal schedule above, or
+   *  fill-to-bracket (convert whatever fits under the ceiling bracket's top
+   *  each year after other income and the taxable share of SS). */
+  readonly rothConversionMode = signal<'schedule' | 'fill-bracket'>('schedule');
+  /** Fill-bracket ceiling as a percent (10, 12, 22, 24, 32, 35). */
+  readonly rothBracketCeilingPct = signal(22);
+  /** Last sim year (inclusive) for fill-bracket conversions. null = the
+   *  engine default, the year before the first owner's RMD start. */
+  readonly rothConversionEndYear = signal<number | null>(null);
+  /** When on, every run also executes a twin with all conversions off on
+   *  the same random seed so the two can be compared side by side. */
+  readonly rothCompareEnabled = signal(true);
+  /** True when the next run will actually convert something. */
+  readonly rothConversionsConfigured = computed(() =>
+    this.rmdEnabled() && (
+      this.rothConversionMode() === 'fill-bracket' ||
+      this.rothConversionByYear().some((v) => v > 0)
+    ));
+  /** Sim year the fill-bracket window ends under the engine default:
+   *  the year before the next adult reaches RMD start age (adults already
+   *  past it are skipped; mirrors monte-carlo.ts). null = whole horizon. */
+  readonly rothDefaultEndYear = computed<number | null>(() => {
+    const start = this.household()?.planningStartYear ?? new Date().getFullYear();
+    let first = Infinity;
+    for (const a of this.adults()) {
+      const by = a.birthYear;
+      if (!by) continue;
+      const startAge = by >= 1960 ? 75 : (by >= 1951 ? 73 : 72);
+      const startSimYear = by + startAge - start;
+      if (startSimYear >= 1) first = Math.min(first, startSimYear);
+    }
+    if (!Number.isFinite(first)) return null;
+    const end = first - 1;
+    return end < this.years() ? end : null;
+  });
 
   /* ─── Results + stale-results flag ─────────────────────────────── */
   readonly results = signal<MonteCarloResult | null>(null);
+  /** Twin of `results` with conversions off (same seed). Null when the
+   *  last run was not a with/without comparison. */
+  readonly resultsWithoutRoth = signal<MonteCarloResult | null>(null);
   /** True when a sim input changed since the last completed run. */
   readonly simDirty = signal(false);
 
@@ -554,6 +592,13 @@ export class MonteCarloStateService {
       this.survivorCostRatio(); this.deceasedMemberIndex();
       this.survivorStepUpTaxableBalance(); this.survivorStepUpGainRatio(); this.survivorStepUpLtcgRate();
       this.survivorRelocateEnabled(); this.survivorRelocateLocationId(); this.survivorRelocateMoveCostUSD();
+      // RMD, Roth-conversion and IRMAA controls. All are sent to the engine
+      // on every run, and the comparison toggle decides whether the twin
+      // run exists at all, so any change invalidates prior results.
+      this.rmdEnabled(); this.rmdTaxMode(); this.rmdWithdrawalOrder(); this.rmdEffectiveTaxRate();
+      this.rothConversions(); this.rothConversionMode(); this.rothBracketCeilingPct();
+      this.rothConversionEndYear(); this.rothCompareEnabled();
+      this.irmaaEnabled(); this.irmaaPartD(); this.irmaaPriorMagi2(); this.irmaaPriorMagi1();
       // Rental properties (Todo #34) — kernel pre-computes per-year cash +
       // taxable arrays from this list, so any edit invalidates prior results.
       this.rental.properties();

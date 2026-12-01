@@ -149,6 +149,60 @@
     </svg>
   </div>
   }
+
+  <!-- Roth conversions: with vs without, same random paths -->
+  @if (rothCompare(); as c) {
+  <div class="card roth-compare">
+    <h3 class="card-title">Roth Conversions: With vs Without</h3>
+    <p class="card-sub">
+      Both columns ran the same {{ state.runs() }} futures on the same market paths. The only
+      difference is the conversions, so every gap below is caused by them. Read the
+      after-tax rows first: the nominal rows charge the converting leg for tax the other
+      leg has merely postponed.
+    </p>
+    <p class="roth-verdict" [class]="dyscalculia.numberSpacingClass()">{{ rothVerdict() }}</p>
+    <table class="roth-table">
+      <thead>
+        <tr>
+          <th scope="col">Measure</th>
+          <th scope="col">Without</th>
+          <th scope="col">With</th>
+          <th scope="col">Difference</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of c.rows; track row.label) {
+          <tr>
+            <th scope="row">
+              {{ row.label }}
+              @if (row.sub) { <span class="roth-row-sub">{{ row.sub }}</span> }
+            </th>
+            <td [class]="dyscalculia.numberSpacingClass()">{{ row.kind === 'pct' ? row.without.toFixed(0) + '%' : fmtK(row.without) }}</td>
+            <td [class]="dyscalculia.numberSpacingClass()">{{ row.kind === 'pct' ? row.with.toFixed(0) + '%' : fmtK(row.with) }}</td>
+            <td class="roth-delta"
+                [class.better]="deltaTone(row.delta, row.goodWhen, row.kind) === 'better'"
+                [class.worse]="deltaTone(row.delta, row.goodWhen, row.kind) === 'worse'"
+                [class]="dyscalculia.numberSpacingClass()">
+              {{ fmtDelta(row.delta, row.kind) }}
+              <span class="roth-delta-word">
+                @switch (deltaTone(row.delta, row.goodWhen, row.kind)) {
+                  @case ('better') { better }
+                  @case ('worse') { worse }
+                  @default { about the same }
+                }
+              </span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p class="param-hint">
+      Not modeled: state income tax, the 5-year rule on converted dollars, and the ACA
+      subsidy you may give up by raising MAGI before 65. Each of those pushes against
+      converting, so treat a small after-tax edge as a tie.
+    </p>
+  </div>
+  }
   <!-- Paths chart -->
   @if (showStep(6)) {
   <div class="card">
