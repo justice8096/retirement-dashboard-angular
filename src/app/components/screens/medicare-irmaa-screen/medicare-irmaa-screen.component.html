@@ -27,7 +27,7 @@
               [class]="dyscalculia.numberSpacingClass()"
               [ngModel]="projectedMAGI()" (ngModelChange)="projectedMAGI.set($event)" />
             <span class="param-hint">
-              MAGI lookback is 2 years — your 2026 premium is set by 2024 income.
+              MAGI lookback is 2 years — your 2027 premium is set by 2025 income.
             </span>
             @if (dyscalculia.isEnabled() && projectedMAGI() > 0) {
               <span class="param-hint">— {{ magiAnchor() }}</span>
@@ -59,7 +59,7 @@
       </div>
 
       <div class="card">
-        <h3 class="card-title">IRMAA Brackets — 2026 ({{ filingStatus() === 'single' ? 'Single' : 'Married Filing Jointly' }})</h3>
+        <h3 class="card-title">IRMAA Brackets — 2027 ({{ filingStatus() === 'single' ? 'Single' : 'Married Filing Jointly' }})</h3>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
@@ -130,7 +130,7 @@
       <div class="insights">
         <h3 class="card-title">Planning Notes</h3>
         <ul>
-          <li>IRMAA uses MAGI from <strong>2 years prior</strong> — 2026 premiums key off 2024 income.</li>
+          <li>IRMAA uses MAGI from <strong>2 years prior</strong> — 2027 premiums key off 2025 income.</li>
           <li>Roth conversions raise MAGI and can trigger a surcharge. Model the conversion year carefully.</li>
           <li>Qualified Charitable Distributions (QCDs) from an IRA don't count toward MAGI.</li>
           <li>Tier boundaries are cliffs — $1 over a threshold triggers the full surcharge for that year.</li>
