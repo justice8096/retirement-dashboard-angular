@@ -6,15 +6,17 @@ import { NumericInputDirective } from '@directives/numeric-input.directive';
 import { HouseholdProfile } from '@models/api.model';
 import {
   IRMAABracket,
-  IRMAA_BRACKETS_2026,
-  BASE_PART_B_PREMIUM_2026,
+  IRMAA_BRACKETS_CURRENT,
+  BASE_PART_B_PREMIUM_CURRENT,
+  irmaaBracketIndex,
 } from '@app/lib/irmaa';
 
-/* 2026 IRMAA brackets + base Part B premium are the single source of truth in
- * @app/lib/irmaa (also consumed by the Monte Carlo survivor phase). Aliased
- * here so this screen and the simulation never drift apart. */
-const IRMAA_BRACKETS = IRMAA_BRACKETS_2026;
-const BASE_PART_B_PREMIUM = BASE_PART_B_PREMIUM_2026;
+/* The latest published IRMAA brackets + base Part B premium are the single
+ * source of truth in @app/lib/irmaa (also consumed by the Monte Carlo
+ * survivor phase). Aliased here so this screen and the simulation never
+ * drift apart. */
+const IRMAA_BRACKETS = IRMAA_BRACKETS_CURRENT;
+const BASE_PART_B_PREMIUM = BASE_PART_B_PREMIUM_CURRENT;
 const MEDICARE_START_AGE = 65;
 const MAGI_GROWTH = 0.03;         // 3% annual assumed income growth
 const PROJECTION_TO_AGE = 100;
@@ -60,12 +62,7 @@ export class MedicareIrmaaScreenComponent implements OnInit {
 
   readonly currentTierIndex = computed(() => {
     const magi = this.projectedMAGI();
-    const bs = this.brackets();
-    for (let i = 0; i < bs.length; i++) {
-      const b = bs[i]!;
-      if (magi >= b.min && magi < b.max) return i;
-    }
-    return bs.length - 1;
+    return irmaaBracketIndex(magi, this.brackets());
   });
 
   /** Earliest adult birth year in the household — Medicare coverage starts
@@ -136,11 +133,7 @@ export class MedicareIrmaaScreenComponent implements OnInit {
   }
 
   private findBracketIndex(magi: number, bs: IRMAABracket[]): number {
-    for (let i = 0; i < bs.length; i++) {
-      const b = bs[i]!;
-      if (magi >= b.min && magi < b.max) return i;
-    }
-    return bs.length - 1;
+    return irmaaBracketIndex(magi, bs);
   }
 
   /** Annual-dollar amount with the dyscalculia `/yr` unit so totals read
